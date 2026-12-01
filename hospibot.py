@@ -325,6 +325,12 @@ class HospibotGUI:
         # Escape key kept as backup
         self.root.bind("<Escape>", lambda event: self.close_app())
 
+        # Status strip: what Tele is doing (ON PATROL, HOW CAN I HELP?, ...), as on a duty display
+        self.status_text = None
+        self.status_on = True
+        self.status_strip = tk.Canvas(root, width=560, height=80, bg=self.BG, highlightthickness=0)
+        self.root.after(700, self.blink_status)
+
         self.show_screen("menu")
         self.root.after(100, self.process_gui_queue)
         self.root.after(1000, self.poll_mode)
@@ -401,6 +407,13 @@ class HospibotGUI:
             else:
                 frame.place_forget()
         self.exit_btn.lift() if hasattr(self, "exit_btn") else None
+        if hasattr(self, "status_strip"):
+            # Shown on the menu and the call screen; the Christmas scene has its own greeting
+            if name == "christmas":
+                self.status_strip.place_forget()
+            else:
+                self.status_strip.place(relx=0.5, rely=0.84 if name == "menu" else 0.80, anchor=tk.CENTER)
+                self.status_strip.lift()
 
     # ------------------------------------------------------------------ Christmas drawing
     def draw_scene(self, w, h):
@@ -468,12 +481,37 @@ class HospibotGUI:
         """Ask the mode manager for the current mode, without blocking the screen."""
         def work():
             try:
-                mode = requests.get(MODE_URL, timeout=1.5).json().get("mode")
+                reply = requests.get(MODE_URL, timeout=1.5).json()
+                mode, status = reply.get("mode"), reply.get("status")
             except Exception:
-                mode = None
-            self.root.after(0, lambda: self.mode_reported(mode))
+                mode, status = None, None
+            self.root.after(0, lambda: (self.mode_reported(mode), self.show_status(status)))
         threading.Thread(target=work, daemon=True).start()
-        self.root.after(2000, self.poll_mode)
+        self.root.after(700, self.poll_mode)
+
+    def show_status(self, text):
+        """Draws the status strip: an angular outline, a small square and spaced capitals."""
+        if text == self.status_text:
+            return
+        self.status_text = text
+        c = self.status_strip
+        c.delete("all")
+        if not text:
+            return
+        w, h, k = 560, 80, 20
+        c.create_polygon(k + 2, 2, w - 2, 2, w - 2, h - k - 2, w - k - 2, h - 2, 2, h - 2, 2, k + 2,
+                         outline="#00a0c8", fill="", width=3)
+        label = " ".join(text)
+        c.create_text(w / 2 + 16, h / 2, text=label, fill="#c8f5ff", font=("Helvetica", 20, "bold"), tags="label")
+        x0 = c.bbox("label")[0] - 26
+        c.create_rectangle(x0 - 9, h / 2 - 9, x0 + 9, h / 2 + 9, fill="#00c8ff", outline="", tags="square")
+
+    def blink_status(self):
+        """The small square blinks slowly while Tele is on patrol."""
+        self.status_on = not self.status_on
+        on = self.status_on or self.status_text != "ON PATROL"
+        self.status_strip.itemconfig("square", state="normal" if on else "hidden")
+        self.root.after(700, self.blink_status)
 
     def mode_reported(self, mode):
         """Keep the screen in step with Tele, also when the mode was changed from elsewhere."""
