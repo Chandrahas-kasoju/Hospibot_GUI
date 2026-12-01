@@ -413,7 +413,7 @@ class HospibotGUI:
                 self.status_strip.place_forget()
             else:
                 self.status_strip.place(relx=0.5, rely=0.84 if name == "menu" else 0.80, anchor=tk.CENTER)
-                self.status_strip.lift()
+                tk.Misc.lift(self.status_strip)  # Canvas.lift() means something else: raising a drawn item
 
     # ------------------------------------------------------------------ Christmas drawing
     def draw_scene(self, w, h):
