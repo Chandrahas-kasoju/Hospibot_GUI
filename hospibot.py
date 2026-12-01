@@ -317,6 +317,7 @@ class HospibotGUI:
         self._build_menu()
         self._build_patrol()
         self._build_christmas()
+        self._build_vr()
 
         # --- EXIT BUTTON RESTORED HERE ---
         self.exit_btn = tk.Button(root, text="EXIT", font=("Arial", 10), command=self.close_app, bg="red", fg="white")
@@ -346,19 +347,24 @@ class HospibotGUI:
         tk.Button(
             box, text="Patrol Mode", font=("Helvetica", 44, "bold"), width=14,
             bg="#1f4068", activebackground="#2a5a94", fg="white", activeforeground="white",
-            pady=50, relief="raised", bd=5, command=self.on_patrol_click
-        ).pack(pady=30)
+            pady=34, relief="raised", bd=5, command=self.on_patrol_click
+        ).pack(pady=20)
         tk.Button(
             box, text="Christmas Mode", font=("Helvetica", 44, "bold"), width=14,
             bg="#b3202a", activebackground="#d32f3a", fg="white", activeforeground="white",
-            pady=50, relief="raised", bd=5, command=self.on_christmas_click
-        ).pack(pady=30)
+            pady=34, relief="raised", bd=5, command=self.on_christmas_click
+        ).pack(pady=20)
         self.about_btn = tk.Button(
             box, text="About Me", font=("Helvetica", 44, "bold"), width=14,
             bg="#0f7a7a", activebackground="#14a0a0", fg="white", activeforeground="white",
-            pady=50, relief="raised", bd=5, command=self.on_about_click
+            pady=34, relief="raised", bd=5, command=self.on_about_click
         )
-        self.about_btn.pack(pady=30)
+        self.about_btn.pack(pady=20)
+        tk.Button(
+            box, text="VR Teleoperation", font=("Helvetica", 44, "bold"), width=14,
+            bg="#5b2a86", activebackground="#7438aa", fg="white", activeforeground="white",
+            pady=34, relief="raised", bd=5, command=self.on_vr_click
+        ).pack(pady=20)
 
     def _build_patrol(self):
         self.patrol = tk.Frame(self.frame, bg=self.BG)
@@ -397,11 +403,28 @@ class HospibotGUI:
             command=self.on_stop_christmas_click
         ).place(relx=0.5, rely=0.93, anchor=tk.CENTER)
 
+    def _build_vr(self):
+        """While VR teleoperation runs: where to point the headset, and a Stop button."""
+        self.vr = tk.Frame(self.frame, bg=self.BG)
+        box = tk.Frame(self.vr, bg=self.BG)
+        box.place(relx=0.5, rely=0.38, anchor=tk.CENTER)
+        tk.Label(box, text="VR Teleoperation", font=("Helvetica", 44, "bold"), fg="white", bg=self.BG).pack(pady=30)
+        tk.Label(box, text="Open this address in the headset:", font=("Helvetica", 20), fg="#aaaaaa", bg=self.BG).pack(pady=(30, 10))
+        self.vr_url_var = tk.StringVar(value="Starting...")
+        tk.Label(box, textvariable=self.vr_url_var, font=("Helvetica", 26, "bold"), fg="#c8f5ff", bg=self.BG).pack(pady=10)
+        tk.Label(box, text="The first time, accept the security warning\n(Advanced -> Proceed).",
+                 font=("Helvetica", 16), fg="#aaaaaa", bg=self.BG, justify=tk.CENTER).pack(pady=(20, 0))
+        tk.Button(
+            self.vr, text="Stop", font=("Helvetica", 24, "bold"), bg="#5b2a86", fg="white",
+            activebackground="#7438aa", activeforeground="white", padx=50, pady=16,
+            command=self.on_stop_vr_click
+        ).place(relx=0.5, rely=0.88, anchor=tk.CENTER)
+
     def show_screen(self, name):
         if name == self.screen:
             return
         self.screen = name
-        for key, frame in (("menu", self.menu), ("patrol", self.patrol), ("christmas", self.christmas)):
+        for key, frame in (("menu", self.menu), ("patrol", self.patrol), ("christmas", self.christmas), ("vr", self.vr)):
             if key == name:
                 frame.place(relx=0, rely=0, relwidth=1, relheight=1)
             else:
@@ -412,7 +435,7 @@ class HospibotGUI:
             if name == "christmas":
                 self.status_strip.place_forget()
             else:
-                self.status_strip.place(relx=0.5, rely=0.84 if name == "menu" else 0.80, anchor=tk.CENTER)
+                self.status_strip.place(relx=0.5, rely={"menu": 0.88, "vr": 0.72}.get(name, 0.80), anchor=tk.CENTER)
                 tk.Misc.lift(self.status_strip)  # Canvas.lift() means something else: raising a drawn item
 
     # ------------------------------------------------------------------ Christmas drawing
@@ -483,6 +506,8 @@ class HospibotGUI:
             try:
                 reply = requests.get(MODE_URL, timeout=1.5).json()
                 mode, status = reply.get("mode"), reply.get("status")
+                if reply.get("vr_url"):
+                    self.vr_url = reply["vr_url"]
             except Exception:
                 mode, status = None, None
             self.root.after(0, lambda: (self.mode_reported(mode), self.show_status(status)))
@@ -516,9 +541,12 @@ class HospibotGUI:
     def mode_reported(self, mode):
         """Keep the screen in step with Tele, also when the mode was changed from elsewhere."""
         self.mode = mode
-        if mode == "CHRISTMAS" and self.screen != "christmas":
-            self.show_screen("christmas")
-        elif mode is not None and mode != "CHRISTMAS" and self.screen == "christmas":
+        if getattr(self, "vr_url", None):
+            self.vr_url_var.set(self.vr_url)
+        own_screen = {"CHRISTMAS": "christmas", "VR": "vr"}
+        if mode in own_screen and self.screen != own_screen[mode]:
+            self.show_screen(own_screen[mode])
+        elif mode is not None and mode not in own_screen and self.screen in own_screen.values():
             self.show_screen("menu")
 
     def set_mode(self, mode):
@@ -554,6 +582,16 @@ class HospibotGUI:
                 seconds = 0
             self.root.after(int(seconds * 1000) + 500, ready)
         threading.Thread(target=work, daemon=True).start()
+
+    def on_vr_click(self):
+        self.mode = "VR"
+        self.set_mode("VR")
+        self.show_screen("vr")
+
+    def on_stop_vr_click(self):
+        self.mode = "PATROL"
+        self.set_mode("PATROL")
+        self.show_screen("menu")
 
     def on_stop_christmas_click(self):
         self.mode = "PATROL"
