@@ -78,14 +78,6 @@ X-GNOME-Autostart-enabled=true
 sudo reboot 
 ```
 
+## Funding
 
-
-
-
-
-
-
-
-
-
-
+This software was developed at the University of Lübeck within the project **HospiBot**, which is funded by the **Interreg Deutschland-Danmark** programme and co-funded by the **European Union**.
